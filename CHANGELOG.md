@@ -1,5 +1,11 @@
 # @openproject/openproject-id
 
+## 1.2.0
+
+### Minor Changes
+
+- 73117c3: Allow AWS ALB deployments to restrict Keycloak admin access to a trusted source CIDR.
+
 ## 1.1.0
 
 ### Minor Changes
