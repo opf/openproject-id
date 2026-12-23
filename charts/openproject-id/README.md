@@ -43,6 +43,7 @@ ingress:
   annotations:
     alb.ingress.kubernetes.io/scheme: "internet-facing"
   class: alb
+  adminSourceCidr: 192.0.2.1/32  # Replace with the VPN egress address
   host: id.example.com
 
 scaling:
@@ -59,6 +60,12 @@ service:
 postgresql:
   create: false
 ```
+
+With `ingress.adminSourceCidr`, the AWS Load Balancer Controller forwards
+`/admin` and its subpaths only for the specified source CIDR. Public routes are
+limited to the exact welcome page `/` and the `/realms`, `/resources` and
+`/.well-known` prefixes. Keep this ingress on a dedicated ALB. Omitting the
+setting retains the unrestricted catch-all route.
 
 ## Limitations & things to note
 

@@ -1,4 +1,13 @@
-
+{{- $restricted := hasKey .Values.ingress "adminSourceCidr" -}}
+{{- $annotations := deepCopy (.Values.ingress.annotations | default dict) -}}
+{{- if $restricted -}}
+  {{- if ne .Values.ingress.class "alb" -}}
+    {{- fail "ingress.adminSourceCidr requires ingress.class=alb" -}}
+  {{- end -}}
+  {{- $cidr := required "ingress.adminSourceCidr cannot be empty" .Values.ingress.adminSourceCidr -}}
+  {{- $_ := set $annotations "alb.ingress.kubernetes.io/actions.keycloak-admin" `{"type":"forward","forwardConfig":{"targetGroups":[{"serviceName":"keycloak","servicePort":"http"}]}}` -}}
+  {{- $_ := set $annotations "alb.ingress.kubernetes.io/conditions.keycloak-admin" (printf `[{"field":"source-ip","sourceIpConfig":{"values":[%s]}}]` (toJson $cidr)) -}}
+{{- end -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -8,9 +17,9 @@ metadata:
     app.kubernetes.io/component: keycloak
     app.kubernetes.io/part-of: openproject-id
     app.kubernetes.io/managed-by: helm
-  {{- if .Values.ingress.annotations }}
+  {{- with $annotations }}
   annotations:
-    {{- toYaml .Values.ingress.annotations | nindent 4 }}
+    {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
   ingressClassName: {{ .Values.ingress.class | quote }}
@@ -18,10 +27,25 @@ spec:
   - host: {{ (tpl .Values.ingress.host .) | quote }}
     http:
       paths:
-      - path: /
+      {{- if $restricted }}
+      - path: /admin
         pathType: Prefix
+        backend:
+          service:
+            name: keycloak-admin
+            port:
+              name: use-annotation
+      {{- end }}
+      {{- $paths := list "/" }}
+      {{- if $restricted }}
+        {{- $paths = list "/" "/realms" "/resources" "/.well-known" }}
+      {{- end }}
+      {{- range $paths }}
+      - path: {{ . }}
+        pathType: {{ ternary "Exact" "Prefix" (and $restricted (eq . "/")) }}
         backend:
           service:
             name: keycloak
             port:
               name: http
+      {{- end }}
